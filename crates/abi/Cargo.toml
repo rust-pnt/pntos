@@ -1,0 +1,27 @@
+[package]
+name = "pntos-abi"
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The pntOS C ABI for Rust plugins and hosts: export a plugin, load one, convert messages."
+repository.workspace = true
+readme = "README.md"
+keywords = ["pntos", "navigation", "pnt", "ffi", "plugin"]
+categories = ["aerospace", "external-ffi-bindings"]
+include = ["src/**/*.rs", "LICENSE", "README.md"]
+
+[dependencies]
+aspn = { workspace = true }
+pntos-api = { workspace = true }
+libloading = "0.9"
+
+[dev-dependencies]
+pntos-abi-fixture = { path = "../../tests/abi-fixture" }
+pntos-test-support = { path = "../../tests/support" }
+aspn = { workspace = true, features = ["arbitrary"] }
+arbitrary = "1.4"
+proptest = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

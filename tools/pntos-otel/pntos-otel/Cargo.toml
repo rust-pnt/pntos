@@ -1,0 +1,28 @@
+[package]
+name = "pntos-otel"
+version = "0.1.0"
+description = "Trace a running pntOS system from outside the process, through the probes in pntos-abi."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+aya = "0.16.0"
+ctrlc = { version = "3.5", features = ["termination"] }
+object = { version = "0.37", default-features = false, features = ["read_core", "elf", "std"] }
+opentelemetry = "0.33.1"
+opentelemetry_sdk = { version = "0.33.1", features = ["trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs", "http-json", "http-proto", "reqwest-blocking-client"] }
+pntos-abi = { path = "../../../crates/abi" }
+pntos-otel-common = { path = "../pntos-otel-common" }
+rustix = { version = "1", features = ["process", "time"] }
+
+[build-dependencies]
+anyhow = "1"
+aya-build = "0.2.1"
+
+[dev-dependencies]
+pntos-api = { path = "../../../crates/api" }
+pntos-test-support = { path = "../../../tests/support" }

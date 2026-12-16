@@ -1,0 +1,19 @@
+[package]
+name = "pntos-api"
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The pntOS plugin API as safe Rust traits. no_std with alloc."
+repository.workspace = true
+readme = "README.md"
+keywords = ["pntos", "navigation", "pnt", "plugin", "no-std"]
+categories = ["aerospace", "no-std", "api-bindings"]
+
+[features]
+default = ["std"]
+std = ["pnt-primitives/std"]
+
+[dependencies]
+aspn = { workspace = true, default-features = false }
+pnt-primitives = { workspace = true, features = ["libm"] }

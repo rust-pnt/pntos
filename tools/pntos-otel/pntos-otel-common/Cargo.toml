@@ -1,0 +1,8 @@
+[package]
+name = "pntos-otel-common"
+version = "0.1.0"
+description = "The event that pntos-otel's eBPF program sends to its loader."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true

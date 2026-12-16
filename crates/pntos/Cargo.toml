@@ -1,0 +1,19 @@
+[package]
+name = "pntos"
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Write pntOS plugins in Rust."
+repository.workspace = true
+readme = "README.md"
+keywords = ["pntos", "navigation", "pnt", "plugin", "no-std"]
+categories = ["aerospace", "no-std", "api-bindings"]
+
+[features]
+default = ["std"]
+std = ["pntos-api/std", "dep:pntos-abi"]
+
+[dependencies]
+pntos-abi = { workspace = true, optional = true }
+pntos-api = { workspace = true, default-features = false }

@@ -1,0 +1,16 @@
+[package]
+name = "pntos-abi-fixture"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "A plugin compiled to a C-ABI shared library, for the tests that load one."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aspn = { workspace = true }
+pntos-abi = { workspace = true }
+pntos-api = { workspace = true }
+pntos-test-support = { path = "../support" }

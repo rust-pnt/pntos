@@ -1,0 +1,14 @@
+[package]
+name = "pntos-otel-ebpf"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+aya-ebpf = "0.3.0"
+pntos-otel-common = { path = "../pntos-otel-common" }
+
+[[bin]]
+name = "boundary"
+path = "src/main.rs"

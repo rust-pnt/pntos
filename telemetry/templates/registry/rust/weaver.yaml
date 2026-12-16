@@ -1,0 +1,5 @@
+templates:
+  - template: spans.rs.j2
+    filter: .
+    application_mode: single
+    file_name: spans.rs

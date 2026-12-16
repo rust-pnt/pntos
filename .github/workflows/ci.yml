@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+      - uses: kunobi-ninja/kache-action@v1
+      - run: cargo run --locked -p pntos-gen
+      - run: mise run telemetry
+      - run: git diff --exit-code crates/abi/src/generated crates/abi/tests/support/definitions.rs telemetry/registry telemetry/live-check.toml tools/pntos-otel/pntos-otel/src/spans.rs
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo nextest run --locked --workspace
+      - run: cargo test --locked --workspace --doc
+      - run: cargo doc --locked --no-deps --workspace
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo deny --locked check
+      - run: cargo build --locked -p pntos -p pntos-api --no-default-features --target thumbv7em-none-eabihf
+      - run: cargo build --release --locked -p pntosd
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pntosd
+          path: target/release/pntosd
+
+  deep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+      - uses: kunobi-ninja/kache-action@v1
+      - run: mise run miri
+      - run: mise run shared-library
+      - run: |
+          pkg=libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev
+          dpkg -s "$pkg" >/dev/null 2>&1 || { $(command -v sudo) apt-get update -q && $(command -v sudo) apt-get install -yq --no-install-recommends "$pkg"; }
+      - run: mise run asan
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+      - run: mise run kani
+      - run: mise run otel
+      - run: mise run otel-live-check
+
+  publish:
+    needs: [check, deep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: pntosd
+          path: target/release
+      - run: chmod +x target/release/pntosd
+      - uses: redhat-actions/buildah-build@v3
+        id: build
+        with:
+          image: pntosd
+          tags: ${{ github.sha }} ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          containerfiles: ./Containerfile
+      - run: |
+          buildah unshare sh -euc '
+            ctr=$(buildah from "pntosd:${{ github.sha }}")
+            mnt=$(buildah mount "$ctr")
+            printf "[pntos]\nplugins = %s/usr/lib/pntos\n" "$mnt" > system.ini
+            out=$("$mnt/lib64/ld-linux-x86-64.so.2" --library-path "$mnt/usr/lib64:$mnt/lib64" "$mnt/usr/local/bin/pntosd" --check system.ini 2>&1 || true)
+            buildah rm "$ctr" >/dev/null
+            echo "$out"
+            echo "$out" | grep -qi "no pntOS plugins found"
+          '
+      - uses: redhat-actions/podman-login@v2
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: redhat-actions/push-to-registry@v3
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          image: pntosd
+          tags: ${{ steps.build.outputs.tags }}
+          registry: ghcr.io/${{ github.repository_owner }}

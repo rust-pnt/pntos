@@ -1,0 +1,5 @@
+templates:
+  - template: live-check.toml.j2
+    filter: .
+    application_mode: single
+    file_name: live-check.toml

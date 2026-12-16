@@ -1,0 +1,6 @@
+[submodule "pntOS-C"]
+	path = pntOS-C
+	url = https://github.com/rust-pnt/pntOS-C
+[submodule "aspn-generated"]
+	path = aspn-generated
+	url = https://github.com/is4s/aspn-generated

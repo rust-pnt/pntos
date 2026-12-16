@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "pntos-shared-library"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Tests that load a plugin as a real shared library."
+publish = false
+
+[lib]
+name = "shared_library"
+
+[dev-dependencies]
+pntos-abi = { path = "../../crates/abi" }
+pntos-api = { path = "../../crates/api" }
+aspn = "1.0.0"
+pntos-abi-fixture = { path = "../abi-fixture", artifact = "cdylib" }

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["pntos-otel", "pntos-otel-common", "pntos-otel-ebpf"]
+default-members = ["pntos-otel", "pntos-otel-common"]
+
+[workspace.package]
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/rust-pnt/pntos"
+publish = false
+
+[profile.release.package.pntos-otel-ebpf]
+debug = 2

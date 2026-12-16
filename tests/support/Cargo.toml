@@ -1,0 +1,11 @@
+[package]
+name = "pntos-test-support"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Test doubles for the pntos workspace: a registry, mediator and stream subscriptions."
+publish = false
+
+[dependencies]
+aspn = { workspace = true }
+pntos-api = { workspace = true, features = ["std"] }

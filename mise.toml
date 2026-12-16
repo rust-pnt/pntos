@@ -1,0 +1,101 @@
+[vars]
+nightly = "rust[components=miri,rust-src]@nightly-2026-12-04"
+
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt", targets = "thumbv7em-none-eabihf" }
+"github:nextest-rs/nextest" = { version = "0.9.152", version_prefix = "cargo-nextest-" }
+"github:EmbarkStudios/cargo-deny" = "0.20.2"
+"github:open-telemetry/weaver" = "0.29.0"
+"github:aya-rs/bpf-linker" = "0.13.0"
+
+[tasks.miri]
+description = "Run the pntos-abi tests under Miri, with stacked borrows and with tree borrows"
+run = [
+    "MIRIFLAGS=-Zmiri-strict-provenance mise exec '{{vars.nightly}}' -- cargo miri test --locked -p pntos-abi",
+    "MIRIFLAGS='-Zmiri-strict-provenance -Zmiri-tree-borrows' mise exec '{{vars.nightly}}' -- cargo miri test --locked -p pntos-abi",
+]
+
+[tasks.shared-library]
+description = "Run the shared-library tests, Rust and C"
+dir = "tests/shared-library"
+run = "mise exec '{{vars.nightly}}' -- cargo test --locked"
+
+[tasks.asan]
+description = "Run the shared-library tests, Rust and C, under AddressSanitizer"
+dir = "tests/shared-library"
+# clang: the ASan runtime of gcc does not mix with that of rustc.
+# --export-dynamic: a C plugin takes the ASan runtime from the host binary.
+env = { CC = "clang", CFLAGS = "-fsanitize=address -fno-omit-frame-pointer", RUSTFLAGS = "-Zsanitizer=address -Clink-arg=-Wl,--export-dynamic" }
+run = "mise exec '{{vars.nightly}}' -- cargo test --locked -Zbuild-std --target x86_64-unknown-linux-gnu"
+
+[tasks.kani]
+description = "Prove the length checks of pntos-abi with Kani"
+tools = { "cargo:kani-verifier" = "0.68.0" }
+run = "cargo kani -p pntos-abi --output-format terse"
+
+[tasks.telemetry]
+description = "Check the telemetry registry with Weaver, failing on any warning about its own files except the unstable V2 format, and regenerate the collector's span table"
+run = '''
+diag=$(weaver registry check --quiet --registry telemetry/registry --v2 --diagnostic-format json 2>&1 >/dev/null) || { echo "$diag"; exit 1; }
+python3 -c '
+import json, sys
+ours = [
+    d for d in json.loads(sys.argv[1])
+    if d["diagnostic"]["severity"] == "Warning"
+    and "telemetry/registry" in json.dumps(d)
+    and "UnstableFileFormat" not in json.dumps(d["error"])
+]
+for d in ours:
+    print(d["diagnostic"]["message"])
+sys.exit(1 if ours else 0)
+' "$diag"
+weaver registry generate --registry telemetry/registry --templates telemetry/templates --v2 rust tools/pntos-otel/pntos-otel/src
+weaver registry generate --registry telemetry/registry --templates telemetry/templates --v2 live-check telemetry
+'''
+
+[tasks.otel-live-check]
+description = "Send every kind of telemetry pntos-otel makes to Weaver's live check, and fail on anything the registry does not allow"
+run = '''
+weaver registry live-check --quiet --registry telemetry/registry --v2 --config telemetry/live-check.toml \
+  --include-unreferenced --search-all-attributes --input-source otlp \
+  --otlp-grpc-port 0 --otlp-http-port 4398 --admin-port 4399 --inactivity-timeout 300 &
+weaver=$!
+for _ in $(seq 150); do curl -sf -o /dev/null http://127.0.0.1:4399/health && break; sleep 0.2; done
+if ! (cd tools/pntos-otel && OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4398 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+  cargo test --locked --release emits_every_kind_of_telemetry -- --ignored); then
+  kill "$weaver"
+  exit 1
+fi
+curl -sf -o /dev/null -X POST http://127.0.0.1:4399/stop
+wait "$weaver"
+'''
+
+[tasks.otel-e2e]
+description = "Trace a host of the ABI fixture with pntos-otel, through the kernel, and check the spans. Needs the collector to have CAP_BPF and CAP_PERFMON"
+run = '''
+set -e
+cargo build --release -p pntos-abi-fixture
+(cd tools/pntos-otel && cargo build --release && cargo build --release --example drive)
+collector=tools/pntos-otel/target/release/pntos-otel
+if ! getcap "$collector" | grep -q cap_bpf; then
+  echo "grant the collector its capabilities first: sudo setcap cap_bpf,cap_perfmon=ep $collector"
+  exit 1
+fi
+spans=$(timeout 120 "$collector" -- tools/pntos-otel/target/release/examples/drive target/release/libpntos_abi_fixture.so)
+echo "$spans"
+check() {
+  found=$(grep -cE "$1" <<<"$spans" || true)
+  if [ "$found" -lt 3 ]; then echo "expected three spans matching: $1, found $found"; exit 1; fi
+}
+check 'PntosTransportPlugin\.start_listening  \[demo0\]'
+check 'PntosMediator\.process_pntos_message'
+check 'PntosLoggingPlugin\.log  \[demolog0\].*"driven"'
+'''
+
+[tasks.otel]
+description = "Build and test the out-of-process collector in tools/pntos-otel"
+dir = "tools/pntos-otel"
+run = [
+    "cargo clippy --locked --all-targets -- -D warnings",
+    "cargo test --locked",
+]
